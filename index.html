@@ -1,0 +1,204 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8"/>
+  <meta name="viewport" content="width=device-width, initial-scale=1"/>
+  <title>수브레인 일차방정식 퀴즈</title>
+  <style>
+    :root{
+      --bg:#0f172a; --card:#1e293b; --panel:#111827;
+      --text:#e5e7eb; --muted:#94a3b8;
+      --accent:#3b82f6; --success:#22c55e; --error:#ef4444;
+      --radius:18px; --shadow:0 6px 16px rgba(0,0,0,.35);
+    }
+    body{
+      margin:0; font-family:"Noto Sans KR",sans-serif;
+      background:var(--bg); color:var(--text);
+      display:flex; justify-content:center; align-items:center;
+      min-height:100vh;
+    }
+    .card{
+      background:var(--card); padding:28px; border-radius:var(--radius);
+      box-shadow:var(--shadow); width:420px; text-align:center;
+    }
+    h1{margin:0 0 16px; font-size:22px;}
+    .question{font-size:20px; margin:20px 0;}
+    .choices{display:grid; gap:12px; margin-top:10px;}
+    .choice{
+      background:var(--panel); padding:12px;
+      border-radius:var(--radius); cursor:pointer;
+      transition:background .2s;
+    }
+    .choice:hover{background:#374151;}
+    .choice.correct{background:var(--success);}
+    .choice.wrong{background:var(--error);}
+    .feedback{margin-top:14px; font-size:16px; min-height:22px;}
+    .solution{margin-top:12px; font-size:14px; color:var(--muted); text-align:left;}
+    .progress{
+      margin-top:18px; height:10px; background:var(--panel);
+      border-radius:var(--radius); overflow:hidden;
+    }
+    .progress-bar{
+      height:100%; background:var(--accent); width:0%;
+      transition:width .3s ease;
+    }
+    button{
+      margin-top:15px; padding:10px 14px; border:none;
+      border-radius:var(--radius); font-size:14px;
+      background:var(--accent); color:white; cursor:pointer;
+    }
+  </style>
+</head>
+<body>
+  <div class="card">
+    <h1>일차방정식 퀴즈</h1>
+    <div id="stage-select">
+      <p>난이도를 선택하세요</p>
+      <button onclick="startStage(1)">1단계</button>
+      <button onclick="startStage(2)">2단계</button>
+      <button onclick="startStage(3)">3단계</button>
+    </div>
+    <div id="quiz-area" style="display:none;">
+      <div class="question" id="question"></div>
+      <div class="choices" id="choices"></div>
+      <div class="feedback" id="feedback"></div>
+      <div class="solution" id="solution"></div>
+      <button id="nextBtn" style="display:none;" onclick="nextQuestion()">다음 ▶</button>
+      <div class="progress"><div class="progress-bar" id="progress-bar"></div></div>
+    </div>
+  </div>
+
+<script>
+  // 예시: 난이도 1에 20문제 준비
+  const stage1 = [];
+  for(let i=1;i<=20;i++){
+    let a=Math.floor(Math.random()*4)+2; // 2~5
+    let x=Math.floor(Math.random()*9)+1; // 1~9
+    let b=Math.floor(Math.random()*5)+1; // 1~5
+    let rhs=a*x+b;
+    stage1.push({
+      eq:`${a}x+${b}=${rhs}`,
+      answer:x,
+      solution:[`${a}x+${b}=${rhs}`,`${a}x=${rhs}-${b}`,`${a}x=${rhs-b}`,"x="+x]
+    });
+  }
+
+  const stages = {
+    1: stage1,
+    2: [
+      {eq:"3(x+1)=12", answer:3, solution:["3(x+1)=12","x+1=4","x=3"]},
+      {eq:"(x/2)+5=9", answer:8, solution:["x/2+5=9","x/2=4","x=8"]},
+      // ... 20문제까지 확장 가능
+    ],
+    3: [
+      {eq:"2x+5=3x-1", answer:6, solution:["2x+5=3x-1","5+1=3x-2x","6=x"]},
+      {eq:"4x-7=2x+5", answer:6, solution:["4x-7=2x+5","4x-2x=5+7","2x=12","x=6"]},
+      // ... 20문제까지 확장 가능
+    ]
+  };
+
+  let current=0, score=0, problems=[], wrongList=[], autoTimer=null;
+
+  function startStage(stage){
+    problems = stages[stage];
+    current=0; score=0; wrongList=[];
+    document.getElementById("stage-select").style.display="none";
+    document.getElementById("quiz-area").style.display="block";
+    loadQuestion();
+  }
+
+  function shuffle(arr){
+    for(let i=arr.length-1;i>0;i--){
+      const j=Math.floor(Math.random()*(i+1));
+      [arr[i],arr[j]]=[arr[j],arr[i]];
+    }
+    return arr;
+  }
+
+  function loadQuestion(){
+    clearTimeout(autoTimer);
+    if(current<problems.length){
+      const q=problems[current];
+      document.getElementById("question").innerText = q.eq;
+
+      // 선택지 만들기
+      let choices=[q.answer];
+      while(choices.length<4){
+        let fake=q.answer+Math.floor(Math.random()*7)-3;
+        if(fake>0 && fake!==q.answer && !choices.includes(fake)) choices.push(fake);
+      }
+      choices=shuffle(choices);
+
+      const choiceBox=document.getElementById("choices");
+      choiceBox.innerHTML="";
+      choices.forEach(c=>{
+        const div=document.createElement("div");
+        div.className="choice";
+        div.innerText="x = "+c;
+        div.onclick=()=>checkAnswer(div,c);
+        choiceBox.appendChild(div);
+      });
+
+      document.getElementById("feedback").innerText="";
+      document.getElementById("solution").innerText="";
+      document.getElementById("nextBtn").style.display="none";
+      updateProgress();
+    }else{
+      finishQuiz();
+    }
+  }
+
+  function checkAnswer(div,userAns){
+    const q=problems[current];
+    if(userAns===q.answer){
+      div.classList.add("correct");
+      document.getElementById("feedback").innerText="✅ 정답!";
+      document.getElementById("feedback").style.color="var(--success)";
+      score++;
+    }else{
+      div.classList.add("wrong");
+      document.getElementById("feedback").innerText=`❌ 오답! 정답은 ${q.answer}`;
+      document.getElementById("feedback").style.color="var(--error)";
+      wrongList.push(q);
+    }
+    // 풀이 과정 표시
+    document.getElementById("solution").innerText=q.solution.join(" → ");
+
+    // 다음 버튼 보이기
+    document.getElementById("nextBtn").style.display="inline-block";
+
+    // 자동 5초 후 다음 문제
+    autoTimer=setTimeout(nextQuestion,5000);
+
+    const choices=document.querySelectorAll(".choice");
+    choices.forEach(c=>c.onclick=null);
+  }
+
+  function nextQuestion(){
+    clearTimeout(autoTimer);
+    current++;
+    loadQuestion();
+  }
+
+  function updateProgress(){
+    const bar=document.getElementById("progress-bar");
+    bar.style.width=((current)/problems.length*100)+"%";
+  }
+
+  function finishQuiz(){
+    document.getElementById("question").innerText = "퀴즈 종료!";
+    document.getElementById("choices").innerHTML="";
+    document.getElementById("feedback").innerText = 
+      `총 ${problems.length}문제 중 ${score}개 정답`;
+    document.getElementById("solution").innerText="";
+    document.getElementById("nextBtn").style.display="none";
+    if(wrongList.length>0){
+      const btn=document.createElement("button");
+      btn.innerText="오답 다시 풀기";
+      btn.onclick=()=>{problems=wrongList;current=0;score=0;wrongList=[];loadQuestion();}
+      document.getElementById("choices").appendChild(btn);
+    }
+  }
+</script>
+</body>
+</html>
